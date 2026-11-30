@@ -1,0 +1,30 @@
+name: Clean old files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Delete old files
+        run: |
+          rm -f "index (1).html"
+          rm -f "index(1).html"
+          rm -f "index.html"
+          rm -f "refresh_directory(2).py"
+          rm -f "refresh_directory.py"
+          rm -f "version(2).json"
+          rm -f "version.json"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Clean old application files"
+          git push
+          

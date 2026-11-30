@@ -1,18 +1,60 @@
-name: Refresh personnel directory
+name: Refresh personnel directory and deploy
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: ot-pages
+  cancel-in-progress: false
 jobs:
-  refresh:
+  publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 refresh_directory.py
-      - run: |
+        with:
+          ref: main
+      - name: Refresh source
+        if: github.event_name != 'push'
+        run: python3 refresh_directory.py
+      - name: Commit changed directory
+        id: update
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add directory.json
-          git diff --cached --quiet || (git commit -m 'Refresh personnel directory' && git push)
+          if [ -f directory_state.json ]; then git add directory_state.json; fi
+          if git diff --cached --quiet -- directory.json; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh personnel directory'
+            git push
+          fi
+      - name: Configure Pages
+        if: github.event_name != 'schedule' || steps.update.outputs.changed == 'true'
+        uses: actions/configure-pages@v5
+      - name: Stage website
+        if: github.event_name != 'schedule' || steps.update.outputs.changed == 'true'
+        run: |
+          mkdir -p _site
+          cp index.html version.json directory.json _site/
+      - name: Upload website
+        if: github.event_name != 'schedule' || steps.update.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy website
+        if: github.event_name != 'schedule' || steps.update.outputs.changed == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
